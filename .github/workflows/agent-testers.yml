@@ -261,6 +261,24 @@ jobs:
         env: { ARTIFACT_PASSPHRASE: "${{ secrets.ARTIFACT_PASSPHRASE }}" }
         run: openssl enc -d -aes-256-cbc -pbkdf2 -in app.apk.enc -out app.apk -pass env:ARTIFACT_PASSPHRASE
       - run: pip install -q pillow && npm install -g --silent @anthropic-ai/claude-code
+      - name: Start Gemini LiteLLM proxy
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/litellm-venv"
+          "$RUNNER_TEMP/litellm-venv/bin/pip" install -q 'litellm[proxy]'
+          nohup "$RUNNER_TEMP/litellm-venv/bin/litellm" --config litellm-config.yaml --host 127.0.0.1 --port 4000 > "$RUNNER_TEMP/litellm.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/litellm.pid"
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4000/health/liveliness >/dev/null; then
+              echo "Gemini proxy is ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "LiteLLM failed to start. Check the runner startup log."
+          exit 1
 
       # The emulator resolves DNS through the host (-dns-server 127.0.0.1):
       # dnsmasq answers 0.0.0.0 for blocked hosts, iptables drops their real IPs.
@@ -338,8 +356,8 @@ jobs:
           GEO: ${{ matrix.geo }}
           APP_ID: ${{ inputs.app_id }}
           BRIEF: ${{ inputs.bug_report != '' && inputs.brief == 'AGENT_BRIEF.md' && 'briefs/reproduce.md' || inputs.brief }}
-          MODEL: ${{ inputs.model }}
-          LLM_BASE_URL: ${{ inputs.llm_base_url }}
+          MODEL: gemini-3.8-flash
+          LLM_BASE_URL: http://127.0.0.1:4000
           LLM_API_KEY: ${{ (inputs.replay_traces == '' || inputs.repair != '') && secrets.LLM_API_KEY || '' }}
           BLOCK_HOSTS: ${{ inputs.block_hosts }}
           RECORD_VIDEO: ${{ inputs.record_video }}
@@ -406,6 +424,24 @@ jobs:
           brew install -q cameroncooke/axe/axe
           python3 -m pip install -q --break-system-packages pillow
           npm install -g --silent @anthropic-ai/claude-code
+      - name: Start Gemini LiteLLM proxy
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/litellm-venv"
+          "$RUNNER_TEMP/litellm-venv/bin/pip" install -q 'litellm[proxy]'
+          nohup "$RUNNER_TEMP/litellm-venv/bin/litellm" --config litellm-config.yaml --host 127.0.0.1 --port 4000 > "$RUNNER_TEMP/litellm.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/litellm.pid"
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4000/health/liveliness >/dev/null; then
+              echo "Gemini proxy is ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "LiteLLM failed to start. Check the runner startup log."
+          exit 1
 
       # The simulator uses the Mac's network: /etc/hosts + pf block the hosts.
       - name: Block analytics and ad hosts
@@ -466,8 +502,8 @@ jobs:
           GEO: ${{ matrix.geo }}
           APP_ID: ${{ inputs.app_id }}
           BRIEF: ${{ inputs.bug_report != '' && inputs.brief == 'AGENT_BRIEF.md' && 'briefs/reproduce.md' || inputs.brief }}
-          MODEL: ${{ inputs.model }}
-          LLM_BASE_URL: ${{ inputs.llm_base_url }}
+          MODEL: gemini-3.8-flash
+          LLM_BASE_URL: http://127.0.0.1:4000
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           BLOCK_HOSTS: ${{ inputs.block_hosts }}
           RECORD_VIDEO: ${{ inputs.record_video }}
