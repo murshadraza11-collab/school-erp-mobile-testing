@@ -381,6 +381,27 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -dns-server 127.0.0.1
           script: bash scripts/android/run_agent.sh
 
+      - name: LiteLLM diagnostic log (redacted)
+        if: always()
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re
+          p = pathlib.Path(os.environ["RUNNER_TEMP"]) / "litellm.log"
+          if not p.exists():
+              print("LiteLLM log not found")
+          else:
+              s = p.read_text(errors="replace")
+              for name in ("GEMINI_API_KEY", "LLM_API_KEY"):
+                  value = os.environ.get(name, "")
+                  if value:
+                      s = s.replace(value, "[REDACTED]")
+              s = re.sub(r"(?i)(authorization\s*[:=]\s*)(?:bearer\s+)?[^\s,;]+", r"\1[REDACTED]", s)
+              s = re.sub(r"(?i)((?:api[_-]?key|master[_-]?key|token)\s*[:=]\s*)[^\s,;]+", r"\1[REDACTED]", s)
+              print("\n".join(s.splitlines()[-120:]))
+          PY
       # Counts, durations, hashes and step ids only: no text of the app, no typed text
       - name: Replays, public (replay_traces)
         if: always() && inputs.replay_traces != ''
